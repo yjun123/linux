@@ -55,6 +55,7 @@ struct is31fl32xx_led_data {
 	struct led_classdev cdev;
 	u8 channel; /* 1-based, max priv->cdef->channels */
 	u32 max_microamp;
+	struct fwnode_handle *fwnode;
 	struct is31fl32xx_priv *priv;
 };
 
@@ -472,7 +473,24 @@ static int is31fl32xx_parse_dt(struct device *dev,
 			return -EINVAL;
 		}
 
-		init_data.fwnode = child;
+		led_data->fwnode = child;
+		priv->num_leds++;
+	}
+
+	return 0;
+}
+
+static int is31fl32xx_register_leds(struct device *dev,
+				    struct is31fl32xx_priv *priv)
+{
+	int i;
+
+	for (i = 0; i < priv->num_leds; i++) {
+		struct is31fl32xx_led_data *led_data = &priv->leds[i];
+		struct led_init_data init_data = {};
+		int ret;
+
+		init_data.fwnode = led_data->fwnode;
 
 		ret = devm_led_classdev_register_ext(dev, &led_data->cdev,
 						     &init_data);
@@ -481,8 +499,6 @@ static int is31fl32xx_parse_dt(struct device *dev,
 				child, ret);
 			return ret;
 		}
-
-		priv->num_leds++;
 	}
 
 	return 0;
@@ -641,6 +657,10 @@ static int is31fl32xx_probe(struct i2c_client *client)
 		return ret;
 
 	ret = is31fl32xx_init_regs(priv);
+	if (ret)
+		return ret;
+
+	ret = is31fl32xx_register_leds(dev, priv);
 	if (ret)
 		return ret;
 
