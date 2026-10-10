@@ -63,11 +63,13 @@ struct bq257xx_chip_info {
  * @batoc_fault: charger reports battery over current fault
  * @oc_fault: charger reports over current fault
  * @usb_type: USB type reported from parent power supply
- * @supplied: Status of parent power supply
+ * @usb_input: charger input is a USB port
  * @iindpm_max: maximum input current limit (uA)
  * @vbat_max: maximum charge voltage (uV)
  * @ichg_max: maximum charge current (uA)
  * @vsys_min: minimum system voltage (uV)
+ * @manufacturer: chip manufacturer name
+ * @desc: power supply description for this instance
  */
 struct bq257xx_chg {
 	const struct bq257xx_chip_info *chip;
@@ -82,12 +84,13 @@ struct bq257xx_chg {
 	bool batoc_fault;
 	bool oc_fault;
 	int usb_type;
-	int supplied;
+	bool usb_input;
 	u32 iindpm_max;
 	u32 vbat_max;
 	u32 ichg_max;
 	u32 vsys_min;
 	const char *manufacturer;
+	struct power_supply_desc desc;
 };
 
 /**
@@ -1028,6 +1031,8 @@ static int bq257xx_get_charger_property(struct power_supply *psy,
 		return pdata->chip->bq257xx_get_min_vsys(pdata, &val->intval);
 
 	case POWER_SUPPLY_PROP_USB_TYPE:
+		if (!pdata->usb_input)
+			return -ENODATA;
 		val->intval = pdata->usb_type;
 		break;
 
@@ -1050,6 +1055,19 @@ static enum power_supply_property bq257xx_power_supply_props[] = {
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
 	POWER_SUPPLY_PROP_VOLTAGE_MIN,
 	POWER_SUPPLY_PROP_USB_TYPE,
+};
+
+static enum power_supply_property bq257xx_mains_props[] = {
+	POWER_SUPPLY_PROP_MANUFACTURER,
+	POWER_SUPPLY_PROP_STATUS,
+	POWER_SUPPLY_PROP_ONLINE,
+	POWER_SUPPLY_PROP_HEALTH,
+	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
+	POWER_SUPPLY_PROP_CURRENT_NOW,
+	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
+	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
+	POWER_SUPPLY_PROP_VOLTAGE_MIN,
 };
 
 /**
@@ -1080,58 +1098,70 @@ static int bq257xx_property_is_writeable(struct power_supply *psy,
  * bq257xx_external_power_changed() - Handler for external power change
  * @psy: Power supply data
  *
- * When the external power into the charger is changed, check the USB
- * type so that it can be reported. Additionally, update the max input
- * current and max charging current to the value reported if it is a
- * USB PD charger, otherwise use the default value. Note that each time
- * a charger is removed the max charge current register is erased, so
- * it must be set again each time the input changes or the device will
- * not charge.
+ * Refresh the charger state and reprogram the charge parameters on every
+ * input change. The charge current register is erased each time the
+ * input is removed, so it must be written again on every insertion or
+ * the device will not charge.
+ *
+ * A USB input may have a supplier (e.g. a TCPM power supply) which is
+ * consulted to refine the reported USB type and the PD-negotiated input
+ * current. A plain DC input has no supplier and keeps the default input
+ * current limit.
  */
 static void bq257xx_external_power_changed(struct power_supply *psy)
 {
 	struct bq257xx_chg *pdata = power_supply_get_drvdata(psy);
 	union power_supply_propval val;
+	int supplied;
 	int ret;
 	int imax = pdata->iindpm_max;
 
 	pdata->chip->bq257xx_get_state(pdata);
 
-	pdata->supplied = power_supply_am_i_supplied(psy);
-	if (pdata->supplied < 0)
-		return;
+	pdata->usb_type = POWER_SUPPLY_USB_TYPE_UNKNOWN;
 
-	if (pdata->supplied == 0)
-		goto out;
+	/*
+	 * AC_STAT is the authoritative "adapter present" signal, whether the
+	 * source is a plain DC adapter or a USB-C/PD source.
+	 */
+	if (!pdata->online)
+		goto notify;
+
+	/*
+	 * Only a USB input can refine the USB type and the input current
+	 * limit from a supplier; a DC input always uses the default.
+	 */
+	if (!pdata->usb_input)
+		goto reprogram;
+
+	supplied = power_supply_am_i_supplied(psy);
+	if (supplied <= 0)
+		goto reprogram;
 
 	ret = power_supply_get_property_from_supplier(psy,
 						      POWER_SUPPLY_PROP_USB_TYPE,
 						      &val);
 	if (ret)
-		return;
+		goto reprogram;
 
 	pdata->usb_type = val.intval;
 
-	if ((pdata->usb_type == POWER_SUPPLY_USB_TYPE_PD) ||
-	    (pdata->usb_type == POWER_SUPPLY_USB_TYPE_PD_DRP) ||
-	    (pdata->usb_type == POWER_SUPPLY_USB_TYPE_PD_PPS)) {
+	if (pdata->usb_type == POWER_SUPPLY_USB_TYPE_PD ||
+	    pdata->usb_type == POWER_SUPPLY_USB_TYPE_PD_DRP ||
+	    pdata->usb_type == POWER_SUPPLY_USB_TYPE_PD_PPS) {
 		ret = power_supply_get_property_from_supplier(psy,
 							      POWER_SUPPLY_PROP_CURRENT_MAX,
 							      &val);
-		if (ret)
-			return;
-
-		if (val.intval)
+		if (!ret && val.intval)
 			imax = val.intval;
 	}
 
-	if (pdata->supplied) {
-		pdata->chip->bq257xx_set_ichg(pdata, pdata->ichg_max);
-		pdata->chip->bq257xx_set_iindpm(pdata, imax);
-		pdata->chip->bq257xx_set_vbatreg(pdata, pdata->vbat_max);
-	}
+reprogram:
+	pdata->chip->bq257xx_set_ichg(pdata, pdata->ichg_max);
+	pdata->chip->bq257xx_set_iindpm(pdata, imax);
+	pdata->chip->bq257xx_set_vbatreg(pdata, pdata->vbat_max);
 
-out:
+notify:
 	power_supply_changed(psy);
 }
 
@@ -1293,6 +1323,7 @@ static int bq257xx_charger_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	pdata->bq = bq;
+	pdata->usb_input = device_property_present(dev, "power-supplies");
 
 	switch (bq->type) {
 	case BQ25703A:
@@ -1313,13 +1344,20 @@ static int bq257xx_charger_probe(struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, pdata);
 
+	pdata->desc = bq257xx_power_supply_desc;
+	if (!pdata->usb_input) {
+		pdata->desc.type = POWER_SUPPLY_TYPE_MAINS;
+		pdata->desc.usb_types = 0;
+		pdata->desc.properties = bq257xx_mains_props;
+		pdata->desc.num_properties = ARRAY_SIZE(bq257xx_mains_props);
+	}
+
 	psy_cfg.drv_data = pdata;
 	psy_cfg.fwnode = dev_fwnode(dev);
 	psy_cfg.supplied_to = bq257xx_supplied_to;
 	psy_cfg.num_supplicants = ARRAY_SIZE(bq257xx_supplied_to);
 
-	pdata->charger = devm_power_supply_register(dev,
-						    &bq257xx_power_supply_desc,
+	pdata->charger = devm_power_supply_register(dev, &pdata->desc,
 						    &psy_cfg);
 	if (IS_ERR(pdata->charger))
 		return dev_err_probe(dev, PTR_ERR(pdata->charger),
