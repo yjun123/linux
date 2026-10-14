@@ -1,0 +1,622 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+
+ioconfig0: ioconfig@eff0000 {
+	compatible = "hisilicon,hi3519dv500-ioconfig0";
+	reg = <0x0eff0000 0x10000>;
+
+	uart0_pins: uart0-pins {
+		pins = "UART0_RXD", "UART0_TXD";
+		function = "uart0";
+	};
+
+	i2c5_pins: i2c5-pins {
+		pins = "SPI1_SDO", "SPI1_SCLK";
+		function = "i2c5";
+	};
+
+	i2c6_pins: i2c6-pins {
+		pins = "SPI1_CSN", "SPI1_SDI";
+		function = "i2c6";
+	};
+
+	spi1_pins: spi1-pins {
+		pins = "SPI1_SCLK", "SPI1_SDI", "SPI1_SDO", "SPI1_CSN";
+		function = "spi1";
+	};
+
+	mmc0_clk_pins: mmc0-clk-pins {
+		pins = "EMMC_CLK";
+		function = "emmc";
+		bias-pull-down;
+		drive-strength = <3>;
+	};
+
+	mmc0_cmd_pins: mmc0-cmd-pins {
+		pins = "EMMC_CMD";
+		function = "emmc";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	mmc0_data_pins: mmc0-data-pins {
+		pins = "EMMC_DATA0", "EMMC_DATA1", "EMMC_DATA2", "EMMC_DATA3",
+		       "SPI1_SCLK", "SPI1_SDO", "SPI1_SDI", "SPI1_CSN";
+		function = "emmc";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	mmc0_rst_pins: mmc0-rst-pins {
+		pins = "EMMC_RST_N";
+		function = "emmc";
+		bias-pull-up;
+		drive-strength = <0>;
+	};
+
+	mmc0_ds_pins: mmc0-ds-pins {
+		pins = "EMMC_DS";
+		function = "emmc";
+		bias-pull-down;
+		drive-strength = <0>;
+	};
+
+	mmc0_hs_clk_pins: mmc0-hs-clk-pins {
+		pins = "EMMC_CLK";
+		function = "emmc";
+		drive-strength = <4>;
+	};
+
+	mmc0_hs_data_pins: mmc0-hs-data-pins {
+		pins = "EMMC_CMD", "EMMC_DATA0", "EMMC_DATA1", "EMMC_DATA2",
+		       "EMMC_DATA3", "SPI1_SCLK", "SPI1_SDO", "SPI1_SDI",
+		       "SPI1_CSN";
+		function = "emmc";
+		drive-strength = <3>;
+	};
+
+	mmc0_hs200_clk_pins: mmc0-hs200-clk-pins {
+		pins = "EMMC_CLK";
+		function = "emmc";
+		drive-strength = <15>;
+	};
+
+	mmc0_hs200_data_pins: mmc0-hs200-data-pins {
+		pins = "EMMC_CMD", "EMMC_DATA0", "EMMC_DATA1", "EMMC_DATA2",
+		       "EMMC_DATA3", "SPI1_SCLK", "SPI1_SDO", "SPI1_SDI",
+		       "SPI1_CSN";
+		function = "emmc";
+		drive-strength = <12>;
+	};
+
+	mmc0_hs200_ds_pins: mmc0-hs200-ds-pins {
+		pins = "EMMC_DS";
+		function = "emmc";
+		drive-strength = <0>;
+	};
+
+	mmc0_hs400_pins: mmc0-hs400-pins {
+		pins = "EMMC_CLK", "EMMC_CMD", "EMMC_DATA0", "EMMC_DATA1",
+		       "EMMC_DATA2", "EMMC_DATA3", "SPI1_SCLK", "SPI1_SDO",
+		       "SPI1_SDI", "SPI1_CSN";
+		function = "emmc";
+		drive-strength = <15>;
+	};
+
+	mmc0_hs400_ds_pins: mmc0-hs400-ds-pins {
+		pins = "EMMC_DS";
+		function = "emmc";
+		drive-strength = <0>;
+	};
+
+	mmc0_4bit_data_pins: mmc0-4bit-data-pins {
+		pins = "EMMC_DATA0", "EMMC_DATA1", "EMMC_DATA2", "EMMC_DATA3";
+		function = "emmc";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	mmc0_4bit_hs_data_pins: mmc0-4bit-hs-data-pins {
+		pins = "EMMC_CMD", "EMMC_DATA0", "EMMC_DATA1", "EMMC_DATA2",
+		       "EMMC_DATA3";
+		function = "emmc";
+		drive-strength = <3>;
+	};
+
+	mmc0_4bit_hs200_data_pins: mmc0-4bit-hs200-data-pins {
+		pins = "EMMC_CMD", "EMMC_DATA0", "EMMC_DATA1", "EMMC_DATA2",
+		       "EMMC_DATA3";
+		function = "emmc";
+		drive-strength = <12>;
+	};
+
+	sfc_pins: sfc-pins {
+		pins = "EMMC_CLK", "EMMC_CMD", "EMMC_DATA0", "EMMC_DATA1",
+		       "EMMC_DATA2", "EMMC_DATA3";
+		function = "sfc";
+	};
+
+	pwm0_out2p_m0: pwm0-out2p-m0 {
+		pins = "SENSOR1_HS";
+		function = "pwm0-out2-p";
+	};
+	pwm0_out31p: pwm0-out3-1p {
+		pins = "SPI1_SDO";
+		function = "pwm0-out3-1-p";
+	};
+	pwm0_out32p: pwm0-out3-2p {
+		pins = "SPI1_SDI";
+		function = "pwm0-out3-2-p";
+	};
+	pwm0_out3p_m0: pwm0-out3p-m0 {
+		pins = "GPIO0_0";
+		function = "pwm0-out3-p";
+	};
+	pwm0_out3p_m1: pwm0-out3p-m1 {
+		pins = "SPI1_SCLK";
+		function = "pwm0-out3-p";
+	};
+	pwm1_out3p_m0: pwm1-out3p-m0 {
+		pins = "SPI1_CSN";
+		function = "pwm1-out3-p";
+	};
+	pwm1_out4p_m0: pwm1-out4p-m0 {
+		pins = "SENSOR1_VS";
+		function = "pwm1-out4-p";
+	};
+};
+
+ioconfig1: ioconfig@10260000 {
+	compatible = "hisilicon,hi3519dv500-ioconfig1";
+	reg = <0x10260000 0x10000>;
+
+	uart1_pins: uart1-pins {
+		pins = "UART1_RXD", "UART1_TXD";
+		function = "uart1";
+		bias-pull-up;
+	};
+
+	uart2_pins: uart2-pins {
+		pins = "UART2_RXD", "UART2_TXD";
+		function = "uart2";
+	};
+
+	uart3_pins: uart3-pins {
+		pins = "UART1_CTSN", "UART1_RTSN";
+		function = "uart3";
+	};
+
+	uart4_pins: uart4-pins {
+		pins = "UART2_RTSN", "UART2_CTSN";
+		function = "uart4";
+		bias-pull-up;
+	};
+
+	uart5_pins: uart5-pins {
+		pins = "DSI_D1N", "DSI_D1P";
+		function = "uart5";
+	};
+
+	i2c0_pins: i2c0-pins {
+		pins = "I2C0_SDA", "I2C0_SCL";
+		function = "i2c0";
+	};
+
+	i2c1m0_pins: i2c1m0-pins {
+		pins = "UART2_RXD", "UART2_TXD";
+		function = "i2c1";
+	};
+
+	i2c1m1_pins: i2c1m1-pins {
+		pins = "RGMII_RXD1", "RGMII_RXD0";
+		function = "i2c1";
+	};
+
+	i2c1m2_pins: i2c1m2-pins {
+		pins = "DSI_D0P", "DSI_D0N";
+		function = "i2c1";
+	};
+
+	i2c2m0_pins: i2c2m0-pins {
+		pins = "UART2_RTSN", "UART2_CTSN";
+		function = "i2c2";
+	};
+
+	i2c2m1_pins: i2c2m1-pins {
+		pins = "EPHY_RSTN", "MDIO";
+		function = "i2c2";
+	};
+
+	i2c2m2_pins: i2c2m2-pins {
+		pins = "DSI_D1N", "DSI_D1P";
+		function = "i2c2";
+	};
+
+	spi2_pins: spi2-pins {
+		pins = "UART2_TXD", "UART2_RTSN", "UART2_CTSN", "UART2_RXD";
+		function = "spi2";
+	};
+
+	spi3m0_pins: spi3m0-pins {
+		pins = "RGMII_RXCK", "RGMII_RXD2", "RGMII_RXD3", "RGMII_TXD3",
+		       "RGMII_TXD2";
+		function = "spi3";
+	};
+
+	spi3m1_pins: spi3m1-pins {
+		pins = "JTAG_TCK", "JTAG_TMS", "JTAG_TDO", "JTAG_TRSTN", "JTAG_TDI";
+		function = "spi3";
+	};
+
+	spi3m2_pins: spi3m2-pins {
+		pins = "DSI_CKN", "DSI_D3P", "DSI_D2N", "DSI_D3N", "DSI_D2P";
+		function = "spi3";
+	};
+
+	sdio0_cd_pins: sdio0-cd-pins {
+		pins = "SDIO0_CARD_DETECT";
+		function = "sdio0";
+		bias-pull-up;
+	};
+
+	sdio0_cmd_pins: sdio0-cmd-pins {
+		pins = "SDIO0_CCMD";
+		function = "sdio0";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	sdio0_clk_pins: sdio0-clk-pins {
+		pins = "SDIO0_CCLK_OUT";
+		function = "sdio0";
+		bias-pull-down;
+		drive-strength = <3>;
+	};
+
+	sdio0_data_pins: sdio0-data-pins {
+		pins = "SDIO0_CDATA0", "SDIO0_CDATA1", "SDIO0_CDATA2",
+		       "SDIO0_CDATA3";
+		function = "sdio0";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	sdio0_sd_hs_clk_pins: sdio0-sd-hs-clk-pins {
+		pins = "SDIO0_CCLK_OUT";
+		function = "sdio0";
+		bias-pull-down;
+		drive-strength = <4>;
+	};
+
+	sdio0_sd_hs_data_pins: sdio0-sd-hs-data-pins {
+		pins = "SDIO0_CCMD", "SDIO0_CDATA0", "SDIO0_CDATA1",
+		       "SDIO0_CDATA2", "SDIO0_CDATA3";
+		function = "sdio0";
+		drive-strength = <3>;
+	};
+
+	sdio1_cmd_pins: sdio1-cmd-pins {
+		pins = "SDIO1_CCMD";
+		function = "sdio1";
+	};
+
+	sdio1_clk_pins: sdio1-clk-pins {
+		pins = "SDIO1_CCLK_OUT";
+		function = "sdio1";
+	};
+
+	sdio1_data_pins: sdio1-data-pins {
+		pins = "SDIO1_CDATA0", "SDIO1_CDATA1", "SDIO1_CDATA2",
+		       "SDIO1_CDATA3";
+		function = "sdio1";
+	};
+
+	rgmii_pins: rgmii-pins {
+		pins = "RGMII_RXD3", "RGMII_RXD2", "RGMII_RXD1", "RGMII_RXD0",
+		       "RGMII_RXDV", "RGMII_RXCK", "RGMII_TXD3", "RGMII_TXD2",
+		       "RGMII_TXD1", "RGMII_TXD0", "RGMII_TXEN",
+		       "RGMII_TXCKOUT";
+		function = "rgmii";
+	};
+
+	mdio_pins: mdio-pins {
+		pins = "MDCK", "MDIO";
+		function = "mdio";
+	};
+
+	ephy_clk_pins: ephy-clk-pins {
+		pins = "EPHY_CLK";
+		function = "ephy";
+	};
+
+	ephy_rstn_pins: ephy-rstn-pins {
+		pins = "EPHY_RSTN";
+		function = "ephy";
+	};
+
+	pwm2_out0p_m0: pwm2-out0p-m0 {
+		pins = "JTAG_TRSTN";
+		function = "pwm2-out0-p";
+	};
+	pwm2_out0p_m1: pwm2-out0p-m1 {
+		pins = "DSI_D3N";
+		function = "pwm2-out0-p";
+	};
+	pwm2_out0p_m2: pwm2-out0p-m2 {
+		pins = "DSI_CKP";
+		function = "pwm2-out0-p";
+	};
+	pwm2_out1p_m0: pwm2-out1p-m0 {
+		pins = "JTAG_TDO";
+		function = "pwm2-out1-p";
+	};
+	pwm2_out1p_m1: pwm2-out1p-m1 {
+		pins = "DSI_D1N";
+		function = "pwm2-out1-p";
+	};
+	pwm2_out1p_m2: pwm2-out1p-m2 {
+		pins = "DSI_D0N";
+		function = "pwm2-out1-p";
+	};
+	pwm2_out2p_m0: pwm2-out2p-m0 {
+		pins = "JTAG_TMS";
+		function = "pwm2-out2-p";
+	};
+	pwm2_out2p_m1: pwm2-out2p-m1 {
+		pins = "DSI_D3P";
+		function = "pwm2-out2-p";
+	};
+	pwm2_out2p_m2: pwm2-out2p-m2 {
+		pins = "DSI_D2P";
+		function = "pwm2-out2-p";
+	};
+	pwm2_out3p_m0: pwm2-out3p-m0 {
+		pins = "JTAG_TCK";
+		function = "pwm2-out3-p";
+	};
+	pwm2_out3p_m1: pwm2-out3p-m1 {
+		pins = "DSI_D1P";
+		function = "pwm2-out3-p";
+	};
+	pwm2_out3p_m2: pwm2-out3p-m2 {
+		pins = "DSI_D2N";
+		function = "pwm2-out3-p";
+	};
+	pwm2_out4p_m0: pwm2-out4p-m0 {
+		pins = "JTAG_TDI";
+		function = "pwm2-out4-p";
+	};
+	pwm2_out4p_m1: pwm2-out4p-m1 {
+		pins = "DSI_CKN";
+		function = "pwm2-out4-p";
+	};
+	pwm2_out4p_m2: pwm2-out4p-m2 {
+		pins = "DSI_D0P";
+		function = "pwm2-out4-p";
+	};
+};
+
+ioconfig2: ioconfig@179f0000 {
+	compatible = "hisilicon,hi3519dv500-ioconfig2";
+	reg = <0x179f0000 0x10000>;
+
+	usb_vbus_pins: usb-vbus-pins {
+		pins = "USB_VBUS";
+		function = "usb";
+	};
+
+	i2c3_pins: i2c3-pins {
+		pins = "SPI0_CSN0", "SPI0_SDI";
+		function = "i2c3";
+	};
+
+	i2c4_pins: i2c4-pins {
+		pins = "SPI0_SDO", "SPI0_SCLK";
+		function = "i2c4";
+	};
+
+	i2c7_pins: i2c7-pins {
+		pins = "LSADC_CH0", "LSADC_CH1";
+		function = "i2c7";
+	};
+
+	spi0_pins: spi0-pins {
+		pins = "SPI0_SCLK", "SPI0_SDI", "SPI0_SDO", "SPI0_CSN0",
+		       "SPI0_CSN1";
+		function = "spi0";
+	};
+
+	lsadc_pins: lsadc-pins {
+		pins = "LSADC_CH0", "LSADC_CH1", "LSADC_CH2", "LSADC_CH3";
+		function = "lsadc";
+	};
+
+	pwm0_out0n: pwm0-out0n {
+		pins = "PWM_OUT1_0_P";
+		function = "pwm0-out0-n";
+	};
+	pwm0_out0p_m0: pwm0-out0p-m0 {
+		pins = "PWM_OUT0_0_P";
+		function = "pwm0-out0-p";
+	};
+	pwm0_out0p_m1: pwm0-out0p-m1 {
+		pins = "MIPI_RX0_D1N";
+		function = "pwm0-out0-p";
+	};
+	pwm0_out0p_m2: pwm0-out0p-m2 {
+		pins = "MIPI_RX1_CK0N";
+		function = "pwm0-out0-p";
+	};
+	pwm0_out1p_m0: pwm0-out1p-m0 {
+		pins = "PWM_OUT1_0_P";
+		function = "pwm0-out1-p";
+	};
+	pwm0_out1p_m1: pwm0-out1p-m1 {
+		pins = "MIPI_RX0_D1P";
+		function = "pwm0-out1-p";
+	};
+	pwm0_out1p_m2: pwm0-out1p-m2 {
+		pins = "MIPI_RX1_CK0P";
+		function = "pwm0-out1-p";
+	};
+	pwm0_out2p_m1: pwm0-out2p-m1 {
+		pins = "MIPI_RX0_D3N";
+		function = "pwm0-out2-p";
+	};
+	pwm0_out4n_m0: pwm0-out4n-m0 {
+		pins = "MIPI_RX0_D2N";
+		function = "pwm0-out4-n";
+	};
+	pwm0_out4n_m1: pwm0-out4n-m1 {
+		pins = "MIPI_RX1_D0N";
+		function = "pwm0-out4-n";
+	};
+	pwm0_out4p_m0: pwm0-out4p-m0 {
+		pins = "MIPI_RX0_D2P";
+		function = "pwm0-out4-p";
+	};
+	pwm0_out4p_m1: pwm0-out4p-m1 {
+		pins = "MIPI_RX1_D0P";
+		function = "pwm0-out4-p";
+	};
+	pwm0_out5n_m0: pwm0-out5n-m0 {
+		pins = "MIPI_RX0_CK1N";
+		function = "pwm0-out5-n";
+	};
+	pwm0_out5p_m0: pwm0-out5p-m0 {
+		pins = "SPI0_CSN1";
+		function = "pwm0-out5-p";
+	};
+	pwm0_out5p_m1: pwm0-out5p-m1 {
+		pins = "MIPI_RX0_CK1P";
+		function = "pwm0-out5-p";
+	};
+	pwm1_out0n: pwm1-out0n {
+		pins = "MIPI_RX0_D0N";
+		function = "pwm1-out0-n";
+	};
+	pwm1_out0p_m0: pwm1-out0p-m0 {
+		pins = "SENSOR0_HS";
+		function = "pwm1-out0-p";
+	};
+	pwm1_out0p_m1: pwm1-out0p-m1 {
+		pins = "MIPI_RX0_D0P";
+		function = "pwm1-out0-p";
+	};
+	pwm1_out1p_m0: pwm1-out1p-m0 {
+		pins = "SENSOR0_VS";
+		function = "pwm1-out1-p";
+	};
+	pwm1_out1p_m1: pwm1-out1p-m1 {
+		pins = "MIPI_RX0_D3P";
+		function = "pwm1-out1-p";
+	};
+	pwm1_out2p_m0: pwm1-out2p-m0 {
+		pins = "SENSOR0_RSTN";
+		function = "pwm1-out2-p";
+	};
+	pwm1_out2p_m1: pwm1-out2p-m1 {
+		pins = "MIPI_RX0_CK0P";
+		function = "pwm1-out2-p";
+	};
+	pwm1_out3n_m0: pwm1-out3n-m0 {
+		pins = "MIPI_RX1_D2N";
+		function = "pwm1-out3-n";
+	};
+	pwm1_out3p_m1: pwm1-out3p-m1 {
+		pins = "SENSOR0_CLK";
+		function = "pwm1-out3-p";
+	};
+	pwm1_out3p_m2: pwm1-out3p-m2 {
+		pins = "MIPI_RX1_D2P";
+		function = "pwm1-out3-p";
+	};
+	pwm1_out4p_m1: pwm1-out4p-m1 {
+		pins = "MIPI_RX0_CK0N";
+		function = "pwm1-out4-p";
+	};
+	pwm1_out5n_m0: pwm1-out5n-m0 {
+		pins = "MIPI_RX1_D3N";
+		function = "pwm1-out5-n";
+	};
+	pwm1_out5p_m0: pwm1-out5p-m0 {
+		pins = "MIPI_RX1_D3P";
+		function = "pwm1-out5-p";
+	};
+};
+
+ioconfig3: ioconfig@11120000 {
+	compatible = "hisilicon,hi3519dv500-ioconfig3";
+	reg = <0x11120000 0x10000>;
+
+	pwr_seq0_pins: pwr-seq0-pins {
+		pins = "PWR_SEQ0";
+		function = "pwr";
+	};
+
+	pwr_seq1_pins: pwr-seq1-pins {
+		pins = "PWR_SEQ1";
+		function = "pwr";
+	};
+
+	pwr_button_pins: pwr-button-pins {
+		pins = "PWR_BUTTON";
+		function = "pwr";
+	};
+
+	pwr_startup_pins: pwr-startup-pins {
+		pins = "PWR_STARTUP";
+		function = "pwr";
+	};
+
+	pwr_wakeup0_pins: pwr-wakeup0-pins {
+		pins = "PWR_WAKEUP0";
+		function = "pwr";
+	};
+
+	pwr_wakeup1_pins: pwr-wakeup1-pins {
+		pins = "PWR_WAKEUP1";
+		function = "pwr";
+	};
+
+	pwr_en_pins: pwr-en-pins {
+		pins = "PWR_EN";
+		function = "pwr";
+	};
+
+	pwm0_out31n: pwm0-out3-1n {
+		pins = "PWR_SEQ1";
+		function = "pwm0-out3-1-n";
+	};
+	pwm0_out32n: pwm0-out3-2n {
+		pins = "PWR_BUTTON";
+		function = "pwm0-out3-2-n";
+	};
+	pwm0_out3n: pwm0-out3n {
+		pins = "PWR_SEQ0";
+		function = "pwm0-out3-n";
+	};
+	pwm0_out5n_m1: pwm0-out5n-m1 {
+		pins = "PWR_WAKEUP0";
+		function = "pwm0-out5-n";
+	};
+	pwm1_out3n_m1: pwm1-out3n-m1 {
+		pins = "PWR_STARTUP";
+		function = "pwm1-out3-n";
+	};
+	pwm1_out5n_m1: pwm1-out5n-m1 {
+		pins = "PWR_SEQ1";
+		function = "pwm1-out5-n";
+	};
+	pwm1_out5n_m2: pwm1-out5n-m2 {
+		pins = "PWR_EN";
+		function = "pwm1-out5-n";
+	};
+	pwm1_out5p_m1: pwm1-out5p-m1 {
+		pins = "PWR_SEQ0";
+		function = "pwm1-out5-p";
+	};
+	pwm1_out5p_m2: pwm1-out5p-m2 {
+		pins = "PWR_WAKEUP1";
+		function = "pwm1-out5-p";
+	};
+};
