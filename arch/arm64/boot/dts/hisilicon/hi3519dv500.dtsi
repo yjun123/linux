@@ -1,0 +1,411 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/*
+ * dts file for Hisilicon Hi3519DV500 SoC
+ *
+ * Copyright (c) 2020-2023 HiSilicon Technologies Co., Ltd.
+ */
+
+#include <dt-bindings/clock/hi3519dv500-clock.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+/ {
+	compatible = "hisilicon,hi3519dv500";
+	interrupt-parent = <&gic>;
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	psci {
+		compatible = "arm,psci-0.2";
+		method = "smc";
+	};
+
+	cpus {
+		#address-cells = <2>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			compatible = "arm,cortex-a55";
+			device_type = "cpu";
+			reg = <0x0 0x0>;
+			enable-method = "psci";
+		};
+
+		cpu1: cpu@100 {
+			compatible = "arm,cortex-a55";
+			device_type = "cpu";
+			reg = <0x0 0x100>;
+			enable-method = "psci";
+		};
+	};
+
+	gic: interrupt-controller@12400000 {
+		compatible = "arm,gic-v3";
+		#interrupt-cells = <3>;
+		#address-cells = <0>;
+		interrupt-controller;
+		reg = <0x0 0x12400000 0x0 0x10000>,	/* GICD */
+		      <0x0 0x12440000 0x0 0x140000>;	/* GICR */
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <GIC_PPI 13 (GIC_CPU_MASK_SIMPLE(2) | IRQ_TYPE_LEVEL_HIGH)>,
+			     <GIC_PPI 14 (GIC_CPU_MASK_SIMPLE(2) | IRQ_TYPE_LEVEL_HIGH)>,
+			     <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(2) | IRQ_TYPE_LEVEL_HIGH)>,
+			     <GIC_PPI 10 (GIC_CPU_MASK_SIMPLE(2) | IRQ_TYPE_LEVEL_HIGH)>;
+		always-on;
+	};
+
+	pmu {
+		compatible = "arm,armv8-pmuv3";
+		interrupts = <GIC_PPI 7 (GIC_CPU_MASK_SIMPLE(2) | IRQ_TYPE_LEVEL_HIGH)>;
+	};
+
+	firmware {
+		optee {
+			compatible = "linaro,optee-tz";
+			method = "smc";
+		};
+	};
+
+	soc@0 {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x0 0x0 0x0 0xffffffff>;
+
+
+		dma: dma-controller@10280000 {
+			compatible = "hisilicon,hi3519dv500-edmacv310";
+			reg = <0x10280000 0x1000>;
+			interrupts = <GIC_SPI 58 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_EDMAC_CLK>,
+				 <&crg HI3519DV500_EDMAC_AXICLK>;
+			clock-names = "apb_pclk", "axi_aclk";
+			resets = <&crg 0x2a80 0>;
+			reset-names = "dma-reset";
+			dma-requests = <32>;
+			dma-channels = <8>;
+			#dma-cells = <1>;
+		};
+
+		timer0: timer@11000000 {
+			compatible = "arm,sp804", "arm,primecell";
+			reg = <0x11000000 0x1000>;
+			interrupts = <GIC_SPI 11 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>;
+			clock-names = "timer1", "timer2", "apb_pclk";
+			status = "disabled";
+		};
+
+		timer1: timer@11001000 {
+			compatible = "arm,sp804", "arm,primecell";
+			reg = <0x11001000 0x1000>;
+			interrupts = <GIC_SPI 12 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>;
+			clock-names = "timer1", "timer2", "apb_pclk";
+			status = "disabled";
+		};
+
+		timer2: timer@11002000 {
+			compatible = "arm,sp804", "arm,primecell";
+			reg = <0x11002000 0x1000>;
+			interrupts = <GIC_SPI 13 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>;
+			clock-names = "timer1", "timer2", "apb_pclk";
+			status = "disabled";
+		};
+
+		timer3: timer@11003000 {
+			compatible = "arm,sp804", "arm,primecell";
+			reg = <0x11003000 0x1000>;
+			interrupts = <GIC_SPI 14 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>,
+				 <&crg HI3519DV500_FIXED_3M>;
+			clock-names = "timer1", "timer2", "apb_pclk";
+			status = "disabled";
+		};
+
+		crg: clock-controller@11010000 {
+			compatible = "hisilicon,hi3519dv500-clock";
+			reg = <0x11010000 0x10000>;
+			#clock-cells = <1>;
+			#reset-cells = <2>;
+		};
+
+		uart0: serial@11040000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x11040000 0x1000>;
+			interrupts = <GIC_SPI 5 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_UART0_CLK>, <&crg HI3519DV500_UART0_CLK>;
+			clock-names = "uartclk", "apb_pclk";
+			resets = <&crg 0x4180 0>;
+			dmas = <&dma 20>, <&dma 21>;
+			dma-names = "rx", "tx";
+			pinctrl-names = "default";
+			pinctrl-0 = <&uart0_pins>;
+			status = "disabled";
+		};
+
+		uart1: serial@11041000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x11041000 0x1000>;
+			interrupts = <GIC_SPI 6 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_UART1_CLK>, <&crg HI3519DV500_UART1_CLK>;
+			clock-names = "uartclk", "apb_pclk";
+			resets = <&crg 0x4188 0>;
+			dmas = <&dma 22>, <&dma 23>;
+			dma-names = "rx", "tx";
+			pinctrl-names = "default";
+			pinctrl-0 = <&uart1_pins>;
+			status = "disabled";
+		};
+
+		uart2: serial@11042000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x11042000 0x1000>;
+			interrupts = <GIC_SPI 7 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_UART2_CLK>, <&crg HI3519DV500_UART2_CLK>;
+			clock-names = "uartclk", "apb_pclk";
+			resets = <&crg 0x4190 0>;
+			dmas = <&dma 24>, <&dma 25>;
+			dma-names = "rx", "tx";
+			pinctrl-names = "default";
+			pinctrl-0 = <&uart2_pins>;
+			status = "disabled";
+		};
+
+		uart3: serial@11043000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x11043000 0x1000>;
+			interrupts = <GIC_SPI 8 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_UART3_CLK>, <&crg HI3519DV500_UART3_CLK>;
+			clock-names = "uartclk", "apb_pclk";
+			resets = <&crg 0x4198 0>;
+			dmas = <&dma 26>, <&dma 27>;
+			dma-names = "rx", "tx";
+			pinctrl-names = "default";
+			pinctrl-0 = <&uart3_pins>;
+			status = "disabled";
+		};
+
+		uart4: serial@11044000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x11044000 0x1000>;
+			interrupts = <GIC_SPI 9 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_UART4_CLK>, <&crg HI3519DV500_UART4_CLK>;
+			clock-names = "uartclk", "apb_pclk";
+			resets = <&crg 0x41a0 0>;
+			dmas = <&dma 28>, <&dma 29>;
+			dma-names = "rx", "tx";
+			pinctrl-names = "default";
+			pinctrl-0 = <&uart4_pins>;
+			status = "disabled";
+		};
+
+		uart5: serial@11045000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x11045000 0x1000>;
+			interrupts = <GIC_SPI 10 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&crg HI3519DV500_UART5_CLK>, <&crg HI3519DV500_UART5_CLK>;
+			clock-names = "uartclk", "apb_pclk";
+			resets = <&crg 0x41a8 0>;
+			dmas = <&dma 30>, <&dma 31>;
+			dma-names = "rx", "tx";
+			pinctrl-names = "default";
+			pinctrl-0 = <&uart5_pins>;
+			status = "disabled";
+		};
+
+		gpio0: gpio@11090000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11090000 0x1000>;
+			interrupts = <GIC_SPI 32 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio1: gpio@11091000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11091000 0x1000>;
+			interrupts = <GIC_SPI 33 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio2: gpio@11092000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11092000 0x1000>;
+			interrupts = <GIC_SPI 34 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio3: gpio@11093000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11093000 0x1000>;
+			interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio4: gpio@11094000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11094000 0x1000>;
+			interrupts = <GIC_SPI 36 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio5: gpio@11095000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11095000 0x1000>;
+			interrupts = <GIC_SPI 37 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio6: gpio@11096000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11096000 0x1000>;
+			interrupts = <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio7: gpio@11097000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11097000 0x1000>;
+			interrupts = <GIC_SPI 39 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio8: gpio@11098000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11098000 0x1000>;
+			interrupts = <GIC_SPI 40 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio9: gpio@11099000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x11099000 0x1000>;
+			interrupts = <GIC_SPI 41 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio10: gpio@1109a000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x1109a000 0x1000>;
+			interrupts = <GIC_SPI 42 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio11: gpio@1109b000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x1109b000 0x1000>;
+			interrupts = <GIC_SPI 43 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio12: gpio@1109c000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x1109c000 0x1000>;
+			interrupts = <GIC_SPI 44 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio13: gpio@1109d000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x1109d000 0x1000>;
+			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		gpio14: gpio@1109e000 {
+			compatible = "arm,pl061", "arm,primecell";
+			reg = <0x1109e000 0x1000>;
+			interrupts = <GIC_SPI 46 IRQ_TYPE_LEVEL_HIGH>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			clocks = <&crg HI3519DV500_FIXED_50M>;
+			clock-names = "apb_pclk";
+		};
+
+		#include "hi3519dv500-pinctrl.dtsi"
+
+	};
+};
