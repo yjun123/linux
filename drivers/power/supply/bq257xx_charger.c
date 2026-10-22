@@ -1205,6 +1205,10 @@ static int bq257xx_charger_init(struct power_supply *psy)
 	return 0;
 }
 
+static char *bq257xx_supplied_to[] = {
+	"bq257xx-fuel-gauge",
+};
+
 static const struct power_supply_desc bq257xx_power_supply_desc = {
 	.name = "bq257xx-charger",
 	.type = POWER_SUPPLY_TYPE_USB,
@@ -1317,6 +1321,8 @@ static int bq257xx_charger_probe(struct platform_device *pdev)
 
 	psy_cfg.drv_data = pdata;
 	psy_cfg.fwnode = dev_fwnode(dev);
+	psy_cfg.supplied_to = bq257xx_supplied_to;
+	psy_cfg.num_supplicants = ARRAY_SIZE(bq257xx_supplied_to);
 
 	pdata->charger = devm_power_supply_register(dev,
 						    &bq257xx_power_supply_desc,
