@@ -9,6 +9,13 @@ title: BQ257xx Charger Manager/Buck/Boost Converter
 maintainers:
   - Chris Morgan <macromorgan@hotmail.com>
 
+description: |
+  The charger input can be a USB-C/PD port or a plain DC adapter. When the
+  power-supplies property references a USB-C port controller, the charger
+  is exposed as a USB power supply and the negotiated USB current limit is
+  used. Without a supplier the charger is exposed as a mains supply and
+  the input current limit comes from input-current-limit-microamp.
+
 properties:
   compatible:
     enum:
