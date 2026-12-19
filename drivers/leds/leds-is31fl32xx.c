@@ -590,6 +590,18 @@ static const struct of_device_id of_is31fl32xx_match[] = {
 
 MODULE_DEVICE_TABLE(of, of_is31fl32xx_match);
 
+static void is31fl32xx_reset_action(void *data)
+{
+	struct is31fl32xx_priv *priv = data;
+	int ret;
+
+	ret = is31fl32xx_reset_regs(priv);
+	if (ret)
+		dev_err(&priv->client->dev,
+			"Failed to reset registers on cleanup (%pe)\n",
+			ERR_PTR(ret));
+}
+
 static int is31fl32xx_probe(struct i2c_client *client)
 {
 	const struct is31fl32xx_chipdef *cdef;
@@ -621,18 +633,11 @@ static int is31fl32xx_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 
-	return 0;
-}
-
-static void is31fl32xx_remove(struct i2c_client *client)
-{
-	struct is31fl32xx_priv *priv = i2c_get_clientdata(client);
-	int ret;
-
-	ret = is31fl32xx_reset_regs(priv);
+	ret = devm_add_action_or_reset(dev, is31fl32xx_reset_action, priv);
 	if (ret)
-		dev_err(&client->dev, "Failed to reset registers on removal (%pe)\n",
-			ERR_PTR(ret));
+		return ret;
+
+	return 0;
 }
 
 static const struct i2c_device_id is31fl32xx_id[] = {
@@ -656,7 +661,6 @@ static struct i2c_driver is31fl32xx_driver = {
 		.of_match_table = of_is31fl32xx_match,
 	},
 	.probe		= is31fl32xx_probe,
-	.remove		= is31fl32xx_remove,
 	.id_table	= is31fl32xx_id,
 };
 
