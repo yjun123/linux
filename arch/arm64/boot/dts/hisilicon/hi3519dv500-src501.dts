@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+#include "hi3519dv500.dtsi"
+
+/ {
+	model = "Sunny SRC501 Camera Board";
+	compatible = "sunny,src501", "hisilicon,hi3519dv500";
+
+	aliases {
+		i2c2 = &i2c2;
+		i2c3 = &i2c3;
+		i2c4 = &i2c4;
+		serial0 = &uart0;
+		spi0 = &fmc;
+		spi3 = &spi3;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		/*
+		 * U-Boot rewrites this property in place with strlcpy() using
+		 * its "bootargs" environment variable.  The property must be
+		 * large enough for that value, otherwise the write overruns
+		 * into the following FDT structure block and the kernel fails
+		 * early_init_dt_scan() before the console is up.
+		 * Reserve COMMAND_LINE_SIZE (1024) bytes.
+		 */
+		bootargs = "earlycon=pl011,0x11040000 console=ttyAMA0,115200 bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs-placeholder-bootargs";
+	};
+
+	memory@40030000 {
+		device_type = "memory";
+		reg = <0x0 0x40030000 0x0 0x40000000>;
+	};
+
+	cam_1v8_en: regulator-cam-1v8-en {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_1v8_en";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+		enable-active-high;
+		gpio = <&gpio6 0 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_1v8_en_pins>;
+		vin-supply = <&vcc_3v3>;
+	};
+
+	vcc_3v3: regulator-vcc-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+		regulator-boot-on;
+		vin-supply = <&vcc_5v>;
+	};
+
+	vcc_5v: regulator-vcc-5v {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_5v";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	sbu_mux: sbu-mux {
+		compatible = "sgmicro,sgm7300", "gpio-sbu-mux";
+		select-gpios = <&gpio3 3 GPIO_ACTIVE_LOW>;
+		orientation-switch;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cc_sel_pins>;
+
+		port {
+			sbu_mux_out: endpoint {
+				remote-endpoint = <&typec_sbu_in>;
+			};
+		};
+	};
+};
+
+&fmc {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <100000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "boot";
+				reg = <0x0 0x80000>;
+			};
+
+			partition@80000 {
+				label = "env";
+				reg = <0x80000 0x40000>;
+			};
+
+			partition@c0000 {
+				label = "bl31";
+				reg = <0xc0000 0x20000>;
+			};
+
+			partition@e0000 {
+				label = "sec";
+				reg = <0xe0000 0x20000>;
+			};
+
+			partition@100000 {
+				label = "kernel";
+				reg = <0x100000 0x1800000>;
+			};
+
+			partition@1900000 {
+				label = "rootfs";
+				reg = <0x1900000 0x2700000>;
+			};
+		};
+	};
+};
+
+&i2c2 {
+	pinctrl-0 = <&i2c2m2_pins>;
+	status = "okay";
+
+	typec@47 {
+		compatible = "sgmicro,sgm7220", "ti,tusb320";
+		reg = <0x47>;
+
+		connector {
+			compatible = "usb-c-connector";
+			power-role = "sink";
+			data-role = "device";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					typec_hs_in: endpoint {
+						remote-endpoint = <&usb_hs_out>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					typec_ss_in: endpoint {
+						remote-endpoint = <&usb_ss_out>;
+					};
+				};
+
+				port@2 {
+					reg = <2>;
+
+					typec_sbu_in: endpoint {
+						remote-endpoint = <&sbu_mux_out>;
+					};
+				};
+			};
+		};
+	};
+};
+
+&i2c3 {
+	pinctrl-0 = <&i2c3_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	eeprom@50 {
+		compatible = "giantec,gt24p128f", "atmel,24c128";
+		reg = <0x50>;
+		pagesize = <64>;
+		vcc-supply = <&cam_1v8_en>;
+	};
+};
+
+&i2c4 {
+	pinctrl-0 = <&i2c4_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	eeprom@50 {
+		compatible = "giantec,gt24p128f", "atmel,24c128";
+		reg = <0x50>;
+		pagesize = <64>;
+		vcc-supply = <&cam_1v8_en>;
+	};
+};
+
+&ioconfig1 {
+	accel_int_pins: accel-int-pins {
+		pins = "SDIO1_CCMD";
+		function = "gpio";
+		bias-pull-down;
+	};
+
+	cam_1v8_en_pins: cam-1v8-en-pins {
+		pins = "DSI_CKP";
+		function = "gpio";
+	};
+
+	cc_sel_pins: cc-sel-pins {
+		pins = "RGMII_RXD0";
+		function = "gpio";
+	};
+
+	gyro_int_pins: gyro-int-pins {
+		pins = "SDIO1_CDATA3";
+		function = "gpio";
+		bias-pull-down;
+	};
+
+	/* DSI_D3N and DSI_D2P are BMI088 GPIO chip selects, not spi3. */
+	imu_cs_pins: imu-cs-pins {
+		pins = "DSI_D3N", "DSI_D2P";
+		function = "gpio";
+	};
+
+	spi3_pins: spi3-pins {
+		pins = "DSI_CKN", "DSI_D3P", "DSI_D2N";
+		function = "spi3";
+	};
+};
+
+&ioconfig2 {
+	i2c3-pins {
+		bias-pull-up;
+		slew-rate = <1>;
+		drive-strength = <4>;
+	};
+
+	i2c4-pins {
+		bias-pull-up;
+		slew-rate = <1>;
+		drive-strength = <4>;
+	};
+};
+
+&spi3 {
+	pinctrl-0 = <&spi3_pins &imu_cs_pins>;
+	cs-gpios = <&gpio6 4 GPIO_ACTIVE_LOW>, <&gpio5 3 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	bmi088-accel@0 {
+		compatible = "bosch,bmi088-accel";
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+		vdd-supply = <&vcc_3v3>;
+		vddio-supply = <&vcc_3v3>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&accel_int_pins>;
+		interrupt-parent = <&gpio7>;
+		interrupts = <2 IRQ_TYPE_EDGE_RISING>;
+		interrupt-names = "INT2";
+	};
+
+	bmi088-gyro@1 {
+		compatible = "bosch,bmi088_gyro";
+		reg = <1>;
+		spi-max-frequency = <10000000>;
+		vdd-supply = <&vcc_3v3>;
+		vddio-supply = <&vcc_3v3>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&gyro_int_pins>;
+		interrupt-parent = <&gpio7>;
+		interrupts = <0 IRQ_TYPE_EDGE_RISING>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&usb {
+	dr_mode = "peripheral";
+	maximum-speed = "super-speed";
+	snps,usb2-lpm-disable;
+	pinctrl-names = "default";
+	pinctrl-0 = <&usb_vbus_pins>;
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+
+			usb_hs_out: endpoint {
+				remote-endpoint = <&typec_hs_in>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+
+			usb_ss_out: endpoint {
+				remote-endpoint = <&typec_ss_in>;
+			};
+		};
+	};
+};
