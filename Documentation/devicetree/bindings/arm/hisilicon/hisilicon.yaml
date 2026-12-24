@@ -25,6 +25,11 @@ properties:
           - const: hisilicon,hi3519dv500-demb
           - const: hisilicon,hi3519dv500
 
+      - description: Sunny SRC501 camera board.
+        items:
+          - const: sunny,src501
+          - const: hisilicon,hi3519dv500
+
       - description: Hi3660 based boards.
         items:
           - const: hisilicon,hi3660-hikey960
