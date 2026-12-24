@@ -33,6 +33,7 @@
 #include <linux/pm_runtime.h>
 #include <linux/of.h>
 #include <linux/pinctrl/consumer.h>
+#include <linux/reset.h>
 #include <linux/minmax.h>
 
 /*
@@ -73,6 +74,8 @@
 #define SSP_MIS(r)	(r + 0x01C)
 #define SSP_ICR(r)	(r + 0x020)
 #define SSP_DMACR(r)	(r + 0x024)
+#define SSP_TXFIFO_CR(r)	(r + 0x028) /* vendor extension */
+#define SSP_RXFIFO_CR(r)	(r + 0x02C) /* vendor extension */
 #define SSP_CSR(r)	(r + 0x030) /* vendor extension */
 #define SSP_ITCR(r)	(r + 0x080)
 #define SSP_ITIP(r)	(r + 0x084)
@@ -319,6 +322,10 @@ enum ssp_writing {
  * @pl023: supports a subset of the ST extensions called "PL023"
  * @loopback: supports loopback mode
  * @internal_cs_ctrl: supports chip select control register
+ * @clear_fifo_watermark: requires the vendor TX/RX FIFO control
+ * registers to be cleared on initialization, as the reset watermark
+ * of 4 halfwords stalls DMA transfers whose length is not a multiple
+ * of 4 halfwords
  */
 struct vendor_data {
 	int fifodepth;
@@ -328,6 +335,7 @@ struct vendor_data {
 	bool pl023;
 	bool loopback;
 	bool internal_cs_ctrl;
+	bool clear_fifo_watermark;
 };
 
 /**
@@ -560,6 +568,11 @@ static void restore_state(struct pl022 *pl022)
  */
 static void load_ssp_default_config(struct pl022 *pl022)
 {
+	if (pl022->vendor->clear_fifo_watermark) {
+		writel(0, SSP_TXFIFO_CR(pl022->virtbase));
+		writel(0, SSP_RXFIFO_CR(pl022->virtbase));
+	}
+
 	if (pl022->vendor->pl023) {
 		writel(DEFAULT_SSP_REG_CR0_ST_PL023, SSP_CR0(pl022->virtbase));
 		writew(DEFAULT_SSP_REG_CR1_ST_PL023, SSP_CR1(pl022->virtbase));
@@ -1858,6 +1871,7 @@ static int pl022_probe(struct amba_device *adev, const struct amba_id *id)
 			dev_get_platdata(&adev->dev);
 	struct spi_controller *host;
 	struct pl022 *pl022 = NULL;	/*Data for this driver */
+	struct reset_control *rst;
 	int status = 0;
 
 	dev_info(&adev->dev,
@@ -1926,6 +1940,14 @@ static int pl022_probe(struct amba_device *adev, const struct amba_id *id)
 	if (IS_ERR(pl022->clk)) {
 		status = PTR_ERR(pl022->clk);
 		dev_err(&adev->dev, "could not retrieve SSP/SPI bus clock\n");
+		goto err_no_clk;
+	}
+
+	rst = devm_reset_control_get_optional_exclusive_deasserted(&adev->dev,
+								   NULL);
+	if (IS_ERR(rst)) {
+		status = PTR_ERR(rst);
+		dev_err_probe(&adev->dev, status, "failed to deassert reset\n");
 		goto err_no_clk;
 	}
 
@@ -2117,6 +2139,17 @@ static struct vendor_data vendor_lsi = {
 	.internal_cs_ctrl = true,
 };
 
+static struct vendor_data vendor_hisilicon = {
+	.fifodepth = 256,
+	.max_bpw = 16,
+	.unidir = false,
+	.extended_cr = false,
+	.pl023 = false,
+	.loopback = true,
+	.internal_cs_ctrl = false,
+	.clear_fifo_watermark = true,
+};
+
 static const struct amba_id pl022_ids[] = {
 	{
 		/*
@@ -2156,6 +2189,19 @@ static const struct amba_id pl022_ids[] = {
 		.id	= 0x000b6022,
 		.mask	= 0x000fffff,
 		.data	= &vendor_lsi,
+	},
+	{
+		/*
+		 * HiSilicon derivative, this has a 16bit wide
+		 * and 256 locations deep TX/RX FIFO, and TX/RX FIFO
+		 * control registers at offset 0x28/0x2C whose reset
+		 * value needs to be cleared. The peripheral ID is
+		 * supplied through the "arm,primecell-periphid"
+		 * device tree property on this platform.
+		 */
+		.id	= 0x00800022,
+		.mask	= 0xffffffff,
+		.data	= &vendor_hisilicon,
 	},
 	{ 0, 0 },
 };
