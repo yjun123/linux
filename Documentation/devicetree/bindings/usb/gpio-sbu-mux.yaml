@@ -24,6 +24,7 @@ properties:
           - onnn,fsusb43l10x
           - onnn,fusb340
           - pericom,pi3usb102
+          - sgmicro,sgm7300
           - ti,tmuxhs4212
       - const: gpio-sbu-mux
 
