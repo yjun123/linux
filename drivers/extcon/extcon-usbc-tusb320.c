@@ -7,6 +7,7 @@
  */
 
 #include <linux/bitfield.h>
+#include <linux/devm-helpers.h>
 #include <linux/extcon-provider.h>
 #include <linux/i2c.h>
 #include <linux/init.h>
@@ -18,6 +19,7 @@
 #include <linux/usb/typec_altmode.h>
 #include <linux/usb/role.h>
 #include <linux/irq.h>
+#include <linux/workqueue.h>
 
 #define TUSB320_REG8				0x8
 #define TUSB320_REG8_CURRENT_MODE_ADVERTISE	GENMASK(7, 6)
@@ -49,6 +51,8 @@
 #define TUSB320_REGA_MODE_SELECT_MASK		0x3
 
 #define TUSB320L_REGA0_REVISION			0xa0
+
+#define TUSB320_POLL_INTERVAL_MS		500
 
 enum tusb320_attached_state {
 	TUSB320_ATTACHED_STATE_NONE,
@@ -83,6 +87,9 @@ struct tusb320_priv {
 	enum typec_pwr_opmode pwr_opmode;
 	struct fwnode_handle *connector_fwnode;
 	struct usb_role_switch *role_sw;
+	struct delayed_work poll_work;
+	unsigned int last_reg9;
+	bool polling;
 };
 
 static const char * const tusb_attached_states[] = {
@@ -405,6 +412,27 @@ static irqreturn_t tusb320_irq_handler(int irq, void *dev_id)
 	return tusb320_state_update_handler(priv, false);
 }
 
+static void tusb320_poll_work(struct work_struct *work)
+{
+	struct tusb320_priv *priv = container_of(to_delayed_work(work),
+						 struct tusb320_priv,
+						 poll_work);
+	unsigned int reg;
+
+	if (!regmap_read(priv->regmap, TUSB320_REG9, &reg)) {
+		unsigned int state = reg & (TUSB320_REG9_ATTACHED_STATE |
+					    TUSB320_REG9_CABLE_DIRECTION);
+
+		if (state != priv->last_reg9) {
+			priv->last_reg9 = state;
+			tusb320_state_update_handler(priv, true);
+		}
+	}
+
+	schedule_delayed_work(&priv->poll_work,
+			      msecs_to_jiffies(TUSB320_POLL_INTERVAL_MS));
+}
+
 static const struct regmap_config tusb320_regmap_config = {
 	.reg_bits = 8,
 	.val_bits = 8,
@@ -569,17 +597,34 @@ static int tusb320_probe(struct i2c_client *client)
 		 */
 		tusb320_state_update_handler(priv, true);
 
-	irq_d = irq_get_irq_data(client->irq);
-	if (irq_d)
-		irq_trigger_type = irqd_get_trigger_type(irq_d);
+	if (client->irq) {
+		irq_d = irq_get_irq_data(client->irq);
+		if (irq_d)
+			irq_trigger_type = irqd_get_trigger_type(irq_d);
 
-	ret = devm_request_threaded_irq(priv->dev, client->irq, NULL,
-					tusb320_irq_handler,
-					IRQF_ONESHOT | irq_trigger_type,
-					client->name, priv);
+		ret = devm_request_threaded_irq(priv->dev, client->irq, NULL,
+						tusb320_irq_handler,
+						IRQF_ONESHOT | irq_trigger_type,
+						client->name, priv);
+	} else {
+		ret = devm_delayed_work_autocancel(priv->dev, &priv->poll_work,
+						   tusb320_poll_work);
+		if (ret)
+			goto err_typec_remove;
+
+		priv->last_reg9 = ~0U;
+		priv->polling = true;
+		schedule_delayed_work(&priv->poll_work,
+				      msecs_to_jiffies(TUSB320_POLL_INTERVAL_MS));
+	}
+
 	if (ret)
-		tusb320_typec_remove(priv);
+		goto err_typec_remove;
 
+	return 0;
+
+err_typec_remove:
+	tusb320_typec_remove(priv);
 	return ret;
 }
 
@@ -587,6 +632,8 @@ static void tusb320_remove(struct i2c_client *client)
 {
 	struct tusb320_priv *priv = i2c_get_clientdata(client);
 
+	if (priv->polling)
+		cancel_delayed_work_sync(&priv->poll_work);
 	tusb320_typec_remove(priv);
 }
 
