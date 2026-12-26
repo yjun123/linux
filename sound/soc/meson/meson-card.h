@@ -7,10 +7,15 @@
 #ifndef _MESON_SND_CARD_H
 #define _MESON_SND_CARD_H
 
+#include <linux/workqueue.h>
+
 struct device_node;
+struct gpio_desc;
 struct platform_device;
 
 struct snd_soc_card;
+struct snd_soc_jack;
+struct snd_soc_jack_pin;
 struct snd_pcm_substream;
 struct snd_pcm_hw_params;
 
@@ -20,12 +25,20 @@ struct meson_card_match_data {
 	int (*add_link)(struct snd_soc_card *card,
 			struct device_node *node,
 			int *index);
+	int (*late_probe)(struct snd_soc_card *card);
 };
 
 struct meson_card {
 	const struct meson_card_match_data *match_data;
 	struct snd_soc_card card;
 	void **link_data;
+
+	struct gpio_desc *hp_det_gpio;
+	int hp_det_irq;
+	bool hp_det_active;
+	struct snd_soc_jack hp_jack;
+	struct snd_soc_jack_pin hp_jack_pin;
+	struct delayed_work hp_det_work;
 };
 
 unsigned int meson_card_parse_daifmt(struct device_node *node,

@@ -3,13 +3,18 @@
 // Copyright (c) 2018 BayLibre, SAS.
 // Author: Jerome Brunet <jbrunet@baylibre.com>
 
+#include <linux/gpio/consumer.h>
 #include <linux/module.h>
 #include <linux/of_platform.h>
+#include <linux/platform_device.h>
+#include <sound/jack.h>
 #include <sound/soc.h>
 #include <sound/soc-dai.h>
 
 #include "axg-tdm.h"
 #include "meson-card.h"
+
+#define AXG_CARD_HP_DET_DEBOUNCE_MS	150
 
 struct axg_dai_link_tdm_mask {
 	u32 tx;
@@ -351,8 +356,127 @@ static int axg_card_add_link(struct snd_soc_card *card, struct device_node *np,
 	return ret;
 }
 
+static void axg_card_hp_det_stop(struct meson_card *priv)
+{
+	if (!priv->hp_det_active)
+		return;
+
+	priv->hp_det_active = false;
+	disable_irq(priv->hp_det_irq);
+	cancel_delayed_work_sync(&priv->hp_det_work);
+}
+
+static void axg_card_hp_det_work(struct work_struct *work)
+{
+	struct meson_card *priv = container_of(work, struct meson_card,
+					       hp_det_work.work);
+	bool active_low = gpiod_is_active_low(priv->hp_det_gpio);
+	int raw, state, ret;
+
+	for (;;) {
+		raw = gpiod_get_raw_value_cansleep(priv->hp_det_gpio);
+		if (raw < 0)
+			return;
+
+		/*
+		 * The AXG GPIO interrupt controller only supports single-edge
+		 * triggers. Arm the opposite edge for the next transition and
+		 * re-read the GPIO to avoid missing a change while re-arming.
+		 */
+		ret = irq_set_irq_type(priv->hp_det_irq,
+				       raw ? IRQ_TYPE_EDGE_FALLING :
+					     IRQ_TYPE_EDGE_RISING);
+		if (ret) {
+			dev_err(priv->card.dev,
+				"failed to set headphone detection trigger: %d\n",
+				ret);
+			return;
+		}
+
+		state = gpiod_get_raw_value_cansleep(priv->hp_det_gpio);
+		if (state < 0)
+			return;
+		if (state == raw)
+			break;
+	}
+
+	state = active_low ? !raw : raw;
+	snd_soc_jack_report(&priv->hp_jack,
+			    state ? SND_JACK_HEADPHONE : 0,
+			    SND_JACK_HEADPHONE);
+}
+
+static irqreturn_t axg_card_hp_det_irq(int irq, void *dev_id)
+{
+	struct meson_card *priv = dev_id;
+
+	mod_delayed_work(system_power_efficient_wq, &priv->hp_det_work,
+			 msecs_to_jiffies(AXG_CARD_HP_DET_DEBOUNCE_MS));
+
+	return IRQ_HANDLED;
+}
+
+static void axg_card_hp_det_cleanup(void *data)
+{
+	axg_card_hp_det_stop(data);
+}
+
+static int axg_card_late_probe(struct snd_soc_card *card)
+{
+	struct meson_card *priv = snd_soc_card_get_drvdata(card);
+	struct platform_device *pdev = to_platform_device(card->dev);
+	struct device *dev = card->dev;
+	int irq, ret;
+
+	priv->hp_det_gpio = devm_gpiod_get_optional(dev, "hp-det", GPIOD_IN);
+	if (IS_ERR(priv->hp_det_gpio))
+		return dev_err_probe(dev, PTR_ERR(priv->hp_det_gpio),
+				     "failed to get headphone detection GPIO\n");
+
+	if (!priv->hp_det_gpio)
+		return 0;
+
+	irq = platform_get_irq_optional(pdev, 0);
+	if (irq == -ENXIO)
+		irq = gpiod_to_irq(priv->hp_det_gpio);
+	if (irq < 0)
+		return dev_err_probe(dev, irq,
+				     "failed to get headphone detection IRQ\n");
+
+	priv->hp_jack_pin.pin = "Headphones";
+	priv->hp_jack_pin.mask = SND_JACK_HEADPHONE;
+
+	ret = snd_soc_card_jack_new_pins(card, "Headphone Jack",
+					 SND_JACK_HEADPHONE, &priv->hp_jack,
+					 &priv->hp_jack_pin, 1);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "failed to create headphone jack\n");
+
+	INIT_DELAYED_WORK(&priv->hp_det_work, axg_card_hp_det_work);
+	priv->hp_det_irq = irq;
+
+	ret = devm_request_threaded_irq(dev, irq, NULL, axg_card_hp_det_irq,
+					IRQF_ONESHOT, "hp-det", priv);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "failed to request headphone detection IRQ\n");
+
+	priv->hp_det_active = true;
+
+	ret = devm_add_action_or_reset(dev, axg_card_hp_det_cleanup, priv);
+	if (ret)
+		return ret;
+
+	mod_delayed_work(system_power_efficient_wq, &priv->hp_det_work,
+			 msecs_to_jiffies(AXG_CARD_HP_DET_DEBOUNCE_MS));
+
+	return 0;
+}
+
 static const struct meson_card_match_data axg_card_match_data = {
 	.add_link = axg_card_add_link,
+	.late_probe = axg_card_late_probe,
 };
 
 static const struct of_device_id axg_card_of_match[] = {
@@ -363,9 +487,17 @@ static const struct of_device_id axg_card_of_match[] = {
 };
 MODULE_DEVICE_TABLE(of, axg_card_of_match);
 
+static void axg_card_pdrv_remove(struct platform_device *pdev)
+{
+	struct meson_card *priv = platform_get_drvdata(pdev);
+
+	axg_card_hp_det_stop(priv);
+	meson_card_remove(pdev);
+}
+
 static struct platform_driver axg_card_pdrv = {
 	.probe = meson_card_probe,
-	.remove = meson_card_remove,
+	.remove = axg_card_pdrv_remove,
 	.driver = {
 		.name = "axg-sound-card",
 		.of_match_table = axg_card_of_match,
