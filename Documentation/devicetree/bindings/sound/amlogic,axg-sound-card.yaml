@@ -33,6 +33,22 @@ properties:
       Base PLL clocks of audio subsystem, used to configure base clock
       frequencies for different audio use-cases.
 
+  hp-det-gpios:
+    maxItems: 1
+    description:
+      GPIO connected to the headphone detection pin. The GPIO is in its
+      active state when headphones are plugged in.
+
+  interrupts:
+    maxItems: 1
+    description:
+      Edge interrupt used for headphone detection. The driver re-arms the
+      trigger for the opposite edge after each event, so controllers that only
+      support single-edge triggers can be used.
+
+dependencies:
+  hp-det-gpios: [ interrupts ]
+
 patternProperties:
   "^dai-link-[0-9]+$":
     type: object
