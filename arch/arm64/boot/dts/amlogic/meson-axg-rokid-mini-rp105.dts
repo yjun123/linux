@@ -137,6 +137,11 @@
 				"TDM_C Playback", "TDMOUT_C OUT",
 				"TODDR_A IN 4", "PDM Capture";
 
+		hp-det-gpios = <&gpio_ao GPIOAO_13 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&gpio_intc>;
+		/* Single edge: the driver re-arms the opposite edge. */
+		interrupts = <13 IRQ_TYPE_EDGE_RISING>; /* GPIOAO_13 */
+
 		clocks = <&clkc CLKID_HIFI_PLL>,
 			 <&clkc CLKID_MPLL0>,
 			 <&clkc CLKID_MPLL1>;
