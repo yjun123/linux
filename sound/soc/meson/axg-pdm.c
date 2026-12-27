@@ -273,6 +273,20 @@ static int axg_pdm_startup(struct snd_pcm_substream *substream,
 	struct axg_pdm *priv = snd_soc_dai_get_drvdata(dai);
 	int ret;
 
+	/*
+	 * The generic DPCM format merge only considers the backend codec
+	 * formats. Constrain the runtime to the formats actually supported
+	 * by the PDM controller.
+	 */
+	ret = snd_pcm_hw_constraint_mask64(substream->runtime,
+					   SNDRV_PCM_HW_PARAM_FORMAT,
+					   SNDRV_PCM_FMTBIT_S24_LE |
+					   SNDRV_PCM_FMTBIT_S32_LE);
+	if (ret) {
+		dev_err(dai->dev, "failed to constrain capture formats\n");
+		return ret;
+	}
+
 	ret = clk_prepare_enable(priv->dclk);
 	if (ret) {
 		dev_err(dai->dev, "enabling dclk failed\n");
