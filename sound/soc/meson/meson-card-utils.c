@@ -303,6 +303,13 @@ int meson_card_probe(struct platform_device *pdev)
 		return ret;
 	}
 
+	ret = meson_card_parse_of_optional(&priv->card, "audio-pin-switches",
+					   snd_soc_of_parse_pin_switches);
+	if (ret) {
+		dev_err(dev, "error while parsing pin switches\n");
+		return ret;
+	}
+
 	ret = meson_card_add_links(&priv->card);
 	if (ret)
 		goto out_err;
