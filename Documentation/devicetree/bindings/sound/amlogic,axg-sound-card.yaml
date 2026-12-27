@@ -26,6 +26,12 @@ properties:
       A list off component DAPM widget. Each entry is a pair of strings,
       the first being the widget type, the second being the widget name
 
+  audio-pin-switches:
+    $ref: /schemas/types.yaml#/definitions/string-array
+    description:
+      A list of DAPM widget names for which a pin switch control is created.
+      The switch connects or disconnects the widget from the DAPM graph.
+
   clocks:
     minItems: 1
     maxItems: 3
