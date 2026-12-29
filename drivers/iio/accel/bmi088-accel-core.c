@@ -20,6 +20,7 @@
 #include <linux/module.h>
 #include <linux/pm.h>
 #include <linux/pm_runtime.h>
+#include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/slab.h>
 #include <linux/unaligned.h>
@@ -40,6 +41,7 @@
 
 #define BMI088_ACCEL_REG_INT_MAP_DATA			0x58
 #define BMI088_ACCEL_INT_MAP_DATA_BIT_INT1_DRDY		BIT(2)
+#define BMI088_ACCEL_INT_MAP_DATA_BIT_INT2_DRDY		BIT(6)
 #define BMI088_ACCEL_INT_MAP_DATA_BIT_INT2_FWM		BIT(5)
 
 #define BMI088_ACCEL_REG_INT1_IO_CONF			0x53
@@ -88,6 +90,16 @@ enum bmi088_accel_axis {
 	AXIS_Z,
 };
 
+enum bmi088_accel_int_pin {
+	BMI088_ACCEL_PIN_INT1,
+	BMI088_ACCEL_PIN_INT2,
+};
+
+static const char * const bmi088_accel_int_pin_names[] = {
+	[BMI088_ACCEL_PIN_INT1] = "INT1",
+	[BMI088_ACCEL_PIN_INT2] = "INT2",
+};
+
 static const int bmi088_sample_freqs[] = {
 	12, 500000,
 	25, 0,
@@ -131,6 +143,7 @@ struct bmi088_accel_data {
 	const struct bmi088_accel_chip_info *chip_info;
 	struct iio_trigger *dready_trig;
 	int irq;
+	enum bmi088_accel_int_pin irq_pin;
 	bool dready_trigger_on;
 	u8 buffer[2] __aligned(IIO_DMA_MINALIGN); /* shared DMA safe buffer */
 	struct {
@@ -514,22 +527,63 @@ static const unsigned long bmi088_accel_scan_masks[] = {
 static int bmi088_accel_set_new_data_irq(struct bmi088_accel_data *data,
 					 bool status)
 {
+	unsigned int mask;
+
+	/* Map the data ready interrupt to the selected INT1/INT2 pin */
+	mask = (data->irq_pin == BMI088_ACCEL_PIN_INT1) ?
+		BMI088_ACCEL_INT_MAP_DATA_BIT_INT1_DRDY :
+		BMI088_ACCEL_INT_MAP_DATA_BIT_INT2_DRDY;
+
 	return regmap_update_bits(data->regmap, BMI088_ACCEL_REG_INT_MAP_DATA,
-				  BMI088_ACCEL_INT_MAP_DATA_BIT_INT1_DRDY,
-				  status ?
-				  BMI088_ACCEL_INT_MAP_DATA_BIT_INT1_DRDY : 0);
+				  mask, status ? mask : 0);
+}
+
+static int bmi088_accel_get_irq(struct device *dev, int irq,
+				enum bmi088_accel_int_pin *pin)
+{
+	int pin_irq;
+
+	*pin = BMI088_ACCEL_PIN_INT1;
+
+	/*
+	 * Prefer INT1, then INT2.  Without interrupt-names, keep the bus
+	 * IRQ and default to INT1.
+	 */
+	pin_irq = fwnode_irq_get_byname(dev_fwnode(dev),
+					bmi088_accel_int_pin_names[BMI088_ACCEL_PIN_INT1]);
+	if (pin_irq > 0)
+		return pin_irq;
+	if (pin_irq != -ENODATA && pin_irq != -EINVAL)
+		return pin_irq;
+
+	pin_irq = fwnode_irq_get_byname(dev_fwnode(dev),
+					bmi088_accel_int_pin_names[BMI088_ACCEL_PIN_INT2]);
+	if (pin_irq > 0) {
+		*pin = BMI088_ACCEL_PIN_INT2;
+		return pin_irq;
+	}
+	if (pin_irq != -ENODATA && pin_irq != -EINVAL)
+		return pin_irq;
+
+	return irq;
 }
 
 static int bmi088_accel_config_irq(struct bmi088_accel_data *data)
 {
-	unsigned int mask;
+	struct device *dev = regmap_get_device(data->regmap);
+	unsigned int reg, mask;
 
-	/* Enable the INT1 output driver, active high push-pull */
+	dev_dbg(dev, "using interrupt pin %s\n",
+		bmi088_accel_int_pin_names[data->irq_pin]);
+
+	reg = (data->irq_pin == BMI088_ACCEL_PIN_INT1) ?
+		BMI088_ACCEL_REG_INT1_IO_CONF : BMI088_ACCEL_REG_INT2_IO_CONF;
+
+	/* Enable the interrupt output driver, active high push-pull */
 	mask = BMI088_ACCEL_INT1_IO_CONF_BIT_ENABLE_OUT |
 	       BMI088_ACCEL_INT1_IO_CONF_BIT_LVL;
 
-	return regmap_update_bits(data->regmap, BMI088_ACCEL_REG_INT1_IO_CONF,
-				  mask, mask);
+	return regmap_update_bits(data->regmap, reg, mask, mask);
 }
 
 static irqreturn_t bmi088_accel_trigger_handler(int irq, void *p)
@@ -764,6 +818,12 @@ int bmi088_accel_core_probe(struct device *dev, struct regmap *regmap,
 	pm_runtime_set_autosuspend_delay(dev, 6000);
 	pm_runtime_use_autosuspend(dev);
 	pm_runtime_put(dev);
+
+	irq = bmi088_accel_get_irq(dev, irq, &data->irq_pin);
+	if (irq < 0) {
+		ret = dev_err_probe(dev, irq, "Failed to get interrupt\n");
+		goto err_pm_cleanup;
+	}
 
 	if (irq > 0) {
 		ret = bmi088_accel_trigger_probe(data, indio_dev, irq);
