@@ -11,7 +11,11 @@
 #include <linux/bitfield.h>
 #include <linux/delay.h>
 #include <linux/iio/iio.h>
+#include <linux/iio/buffer.h>
 #include <linux/iio/sysfs.h>
+#include <linux/iio/trigger.h>
+#include <linux/iio/trigger_consumer.h>
+#include <linux/iio/triggered_buffer.h>
 #include <linux/interrupt.h>
 #include <linux/module.h>
 #include <linux/pm.h>
@@ -125,7 +129,14 @@ struct bmi088_accel_chip_info {
 struct bmi088_accel_data {
 	struct regmap *regmap;
 	const struct bmi088_accel_chip_info *chip_info;
+	struct iio_trigger *dready_trig;
+	int irq;
+	bool dready_trigger_on;
 	u8 buffer[2] __aligned(IIO_DMA_MINALIGN); /* shared DMA safe buffer */
+	struct {
+		__le16 chans[3];
+		aligned_s64 timestamp;
+	} scan __aligned(IIO_DMA_MINALIGN);
 };
 
 static const struct regmap_range bmi088_volatile_ranges[] = {
@@ -443,6 +454,12 @@ static int bmi088_accel_write_raw(struct iio_dev *indio_dev,
 	.info_mask_shared_by_type_available = BIT(IIO_CHAN_INFO_SAMP_FREQ) | \
 				BIT(IIO_CHAN_INFO_SCALE), \
 	.scan_index = AXIS_##_axis, \
+	.scan_type = { \
+		.sign = 's', \
+		.realbits = 16, \
+		.storagebits = 16, \
+		.endianness = IIO_LE, \
+	}, \
 }
 
 static const struct iio_chan_spec bmi088_accel_channels[] = {
@@ -493,6 +510,175 @@ static const unsigned long bmi088_accel_scan_masks[] = {
 	BIT(AXIS_X) | BIT(AXIS_Y) | BIT(AXIS_Z),
 	0
 };
+
+static int bmi088_accel_set_new_data_irq(struct bmi088_accel_data *data,
+					 bool status)
+{
+	return regmap_update_bits(data->regmap, BMI088_ACCEL_REG_INT_MAP_DATA,
+				  BMI088_ACCEL_INT_MAP_DATA_BIT_INT1_DRDY,
+				  status ?
+				  BMI088_ACCEL_INT_MAP_DATA_BIT_INT1_DRDY : 0);
+}
+
+static int bmi088_accel_config_irq(struct bmi088_accel_data *data)
+{
+	unsigned int mask;
+
+	/* Enable the INT1 output driver, active high push-pull */
+	mask = BMI088_ACCEL_INT1_IO_CONF_BIT_ENABLE_OUT |
+	       BMI088_ACCEL_INT1_IO_CONF_BIT_LVL;
+
+	return regmap_update_bits(data->regmap, BMI088_ACCEL_REG_INT1_IO_CONF,
+				  mask, mask);
+}
+
+static irqreturn_t bmi088_accel_trigger_handler(int irq, void *p)
+{
+	struct iio_poll_func *pf = p;
+	struct iio_dev *indio_dev = pf->indio_dev;
+	struct bmi088_accel_data *data = iio_priv(indio_dev);
+	s64 timestamp;
+	int ret;
+
+	if (iio_trigger_using_own(indio_dev))
+		timestamp = pf->timestamp;
+	else
+		timestamp = iio_get_time_ns(indio_dev);
+
+	ret = regmap_bulk_read(data->regmap, BMI088_ACCEL_REG_XOUT_L,
+			       data->scan.chans, sizeof(data->scan.chans));
+	if (ret)
+		goto out;
+
+	iio_push_to_buffers_with_ts(indio_dev, &data->scan,
+				    sizeof(data->scan), timestamp);
+
+out:
+	iio_trigger_notify_done(indio_dev->trig);
+
+	return IRQ_HANDLED;
+}
+
+static int bmi088_accel_buffer_preenable(struct iio_dev *indio_dev)
+{
+	struct bmi088_accel_data *data = iio_priv(indio_dev);
+	struct device *dev = regmap_get_device(data->regmap);
+
+	return pm_runtime_resume_and_get(dev);
+}
+
+static int bmi088_accel_buffer_postdisable(struct iio_dev *indio_dev)
+{
+	struct bmi088_accel_data *data = iio_priv(indio_dev);
+	struct device *dev = regmap_get_device(data->regmap);
+
+	pm_runtime_mark_last_busy(dev);
+	pm_runtime_put_autosuspend(dev);
+
+	return 0;
+}
+
+static const struct iio_buffer_setup_ops bmi088_accel_buffer_ops = {
+	.preenable = bmi088_accel_buffer_preenable,
+	.postdisable = bmi088_accel_buffer_postdisable,
+};
+
+static int bmi088_accel_data_rdy_trigger_set_state(struct iio_trigger *trig,
+						   bool state)
+{
+	struct iio_dev *indio_dev = iio_trigger_get_drvdata(trig);
+	struct bmi088_accel_data *data = iio_priv(indio_dev);
+	struct device *dev = regmap_get_device(data->regmap);
+	int ret;
+
+	if (state) {
+		/* Publish the state before enabling the hardware interrupt. */
+		smp_store_release(&data->dready_trigger_on, true);
+		ret = bmi088_accel_set_new_data_irq(data, true);
+		if (ret) {
+			/* Withdraw the state before synchronizing the hard IRQ. */
+			smp_store_release(&data->dready_trigger_on, false);
+			synchronize_irq(data->irq);
+			return ret;
+		}
+		return 0;
+	}
+
+	/* Stop the hard IRQ handler from polling before disabling it. */
+	smp_store_release(&data->dready_trigger_on, false);
+	ret = bmi088_accel_set_new_data_irq(data, false);
+	if (ret)
+		dev_err(dev, "Failed to disable data-ready interrupt: %d\n",
+			ret);
+	synchronize_irq(data->irq);
+
+	return 0;
+}
+
+static const struct iio_trigger_ops bmi088_accel_trigger_ops = {
+	.set_trigger_state = bmi088_accel_data_rdy_trigger_set_state,
+	.validate_device = iio_trigger_validate_own_device,
+};
+
+static irqreturn_t bmi088_accel_data_rdy_trig_poll(int irq, void *private)
+{
+	struct iio_dev *indio_dev = private;
+	struct bmi088_accel_data *data = iio_priv(indio_dev);
+
+	/* Pair with the release store in set_trigger_state(). */
+	if (smp_load_acquire(&data->dready_trigger_on))
+		iio_trigger_poll(data->dready_trig);
+
+	return IRQ_HANDLED;
+}
+
+static int bmi088_accel_trigger_probe(struct bmi088_accel_data *data,
+				      struct iio_dev *indio_dev, int irq)
+{
+	struct device *dev = regmap_get_device(data->regmap);
+	int ret;
+
+	ret = pm_runtime_resume_and_get(dev);
+	if (ret)
+		return ret;
+
+	ret = bmi088_accel_config_irq(data);
+
+	pm_runtime_mark_last_busy(dev);
+	pm_runtime_put_autosuspend(dev);
+	if (ret)
+		return ret;
+
+	data->dready_trig = devm_iio_trigger_alloc(dev,
+						   "%s-dev%d",
+						   indio_dev->name,
+						   iio_device_id(indio_dev));
+	if (!data->dready_trig)
+		return -ENOMEM;
+
+	data->dready_trig->dev.parent = dev;
+	data->dready_trig->ops = &bmi088_accel_trigger_ops;
+	iio_trigger_set_drvdata(data->dready_trig, indio_dev);
+	ret = iio_trigger_register(data->dready_trig);
+	if (ret)
+		return ret;
+
+	ret = devm_request_irq(dev, irq,
+			       bmi088_accel_data_rdy_trig_poll,
+			       IRQF_TRIGGER_RISING | IRQF_NO_THREAD,
+			       "bmi088_accel_event",
+			       indio_dev);
+	if (ret) {
+		iio_trigger_unregister(data->dready_trig);
+		return ret;
+	}
+
+	data->irq = irq;
+
+	indio_dev->trig = iio_trigger_get(data->dready_trig);
+
+	return 0;
+}
 
 static int bmi088_accel_chip_init(struct bmi088_accel_data *data, enum bmi_device_type type)
 {
@@ -579,14 +765,38 @@ int bmi088_accel_core_probe(struct device *dev, struct regmap *regmap,
 	pm_runtime_use_autosuspend(dev);
 	pm_runtime_put(dev);
 
+	if (irq > 0) {
+		ret = bmi088_accel_trigger_probe(data, indio_dev, irq);
+		if (ret)
+			goto err_pm_cleanup;
+	}
+
+	ret = iio_triggered_buffer_setup(indio_dev,
+					 iio_pollfunc_store_time,
+					 bmi088_accel_trigger_handler,
+					 &bmi088_accel_buffer_ops);
+	if (ret) {
+		dev_err(dev, "Failed to setup triggered buffer\n");
+		goto err_trigger_unregister;
+	}
+
 	ret = iio_device_register(indio_dev);
 	if (ret) {
 		dev_err(dev, "Unable to register iio device\n");
-		goto err_pm_cleanup;
+		goto err_buffer_cleanup;
 	}
 
 	return 0;
 
+err_buffer_cleanup:
+	iio_triggered_buffer_cleanup(indio_dev);
+err_trigger_unregister:
+	if (indio_dev->trig) {
+		iio_trigger_put(indio_dev->trig);
+		indio_dev->trig = NULL;
+	}
+	if (data->dready_trig)
+		iio_trigger_unregister(data->dready_trig);
 err_pm_cleanup:
 	pm_runtime_dont_use_autosuspend(dev);
 	pm_runtime_disable(dev);
@@ -601,6 +811,14 @@ void bmi088_accel_core_remove(struct device *dev)
 	struct bmi088_accel_data *data = iio_priv(indio_dev);
 
 	iio_device_unregister(indio_dev);
+
+	if (data->irq)
+		devm_free_irq(dev, data->irq, indio_dev);
+
+	iio_triggered_buffer_cleanup(indio_dev);
+
+	if (data->dready_trig)
+		iio_trigger_unregister(data->dready_trig);
 
 	pm_runtime_disable(dev);
 	pm_runtime_set_suspended(dev);
