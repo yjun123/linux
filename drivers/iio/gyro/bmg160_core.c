@@ -5,11 +5,13 @@
  */
 
 #include <linux/module.h>
+#include <linux/bitfield.h>
 #include <linux/interrupt.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
 #include <linux/pm.h>
 #include <linux/pm_runtime.h>
+#include <linux/property.h>
 #include <linux/iio/iio.h>
 #include <linux/iio/sysfs.h>
 #include <linux/iio/buffer.h>
@@ -46,10 +48,14 @@
 #define BMG160_GYRO_RESET_VAL		0xb6
 
 #define BMG160_REG_INT_MAP_0		0x17
-#define BMG160_INT_MAP_0_BIT_ANY	BIT(1)
+#define BMG160_INT_MAP_0_BIT_INT1_ANY	BIT(1)
 
 #define BMG160_REG_INT_MAP_1		0x18
-#define BMG160_INT_MAP_1_BIT_NEW_DATA	BIT(0)
+#define BMG160_INT_MAP_1_BIT_INT1_NEW_DATA	BIT(0)
+#define BMG160_INT_MAP_1_BIT_INT2_NEW_DATA	BIT(7)
+
+#define BMG160_REG_INT_MAP_2		0x19
+#define BMG160_INT_MAP_2_BIT_INT2_ANY	BIT(1)
 
 #define BMG160_REG_INT_RST_LATCH	0x21
 #define BMG160_INT_MODE_LATCH_RESET	0x80
@@ -60,7 +66,14 @@
 #define BMG160_DATA_ENABLE_INT		BIT(7)
 
 #define BMG160_REG_INT_EN_1		0x16
-#define BMG160_INT1_BIT_OD		BIT(1)
+#define BMG160_INT1_PIN_LVL_MSK		BIT(0)
+#define BMG160_INT1_PIN_LVL(x)		FIELD_PREP(BMG160_INT1_PIN_LVL_MSK, x)
+#define BMG160_INT1_PIN_OD_MSK		BIT(1)
+#define BMG160_INT1_PIN_OD(x)		FIELD_PREP(BMG160_INT1_PIN_OD_MSK, x)
+#define BMG160_INT2_PIN_LVL_MSK		BIT(2)
+#define BMG160_INT2_PIN_LVL(x)		FIELD_PREP(BMG160_INT2_PIN_LVL_MSK, x)
+#define BMG160_INT2_PIN_OD_MSK		BIT(3)
+#define BMG160_INT2_PIN_OD(x)		FIELD_PREP(BMG160_INT2_PIN_OD_MSK, x)
 
 #define BMG160_REG_XOUT_L		0x02
 #define BMG160_AXIS_TO_REG(axis)	(BMG160_REG_XOUT_L + (axis * 2))
@@ -88,6 +101,16 @@
 
 #define BMG160_AUTO_SUSPEND_DELAY_MS	2000
 
+enum bmg160_int_pin {
+	BMG160_PIN_INT1,
+	BMG160_PIN_INT2,
+};
+
+static const char * const bmg160_int_pin_names[] = {
+	[BMG160_PIN_INT1] = "INT1",
+	[BMG160_PIN_INT2] = "INT2",
+};
+
 struct bmg160_data {
 	struct regmap *regmap;
 	struct iio_trigger *dready_trig;
@@ -104,6 +127,7 @@ struct bmg160_data {
 	int slope_thres;
 	bool dready_trigger_on;
 	bool motion_trigger_on;
+	enum bmg160_int_pin int_pin;
 };
 
 enum bmg160_axis {
@@ -292,14 +316,6 @@ static int bmg160_chip_init(struct bmg160_data *data)
 	}
 	data->slope_thres = val;
 
-	/* Set default interrupt mode */
-	ret = regmap_clear_bits(data->regmap, BMG160_REG_INT_EN_1,
-				BMG160_INT1_BIT_OD);
-	if (ret < 0) {
-		dev_err(dev, "Error updating bits in reg_int_en_1\n");
-		return ret;
-	}
-
 	ret = regmap_write(data->regmap, BMG160_REG_INT_RST_LATCH,
 			   BMG160_INT_MODE_LATCH_INT |
 			   BMG160_INT_MODE_LATCH_RESET);
@@ -340,14 +356,21 @@ static int bmg160_setup_any_motion_interrupt(struct bmg160_data *data,
 					     bool status)
 {
 	struct device *dev = regmap_get_device(data->regmap);
+	unsigned int reg, mask;
 	int ret;
 
-	/* Enable/Disable INT_MAP0 mapping */
-	ret = regmap_update_bits(data->regmap, BMG160_REG_INT_MAP_0,
-				 BMG160_INT_MAP_0_BIT_ANY,
-				 (status ? BMG160_INT_MAP_0_BIT_ANY : 0));
+	if (data->int_pin == BMG160_PIN_INT2) {
+		reg = BMG160_REG_INT_MAP_2;
+		mask = BMG160_INT_MAP_2_BIT_INT2_ANY;
+	} else {
+		reg = BMG160_REG_INT_MAP_0;
+		mask = BMG160_INT_MAP_0_BIT_INT1_ANY;
+	}
+
+	/* Enable/Disable any-motion interrupt mapping */
+	ret = regmap_update_bits(data->regmap, reg, mask, status ? mask : 0);
 	if (ret < 0) {
-		dev_err(dev, "Error updating bits reg_int_map0\n");
+		dev_err(dev, "Error updating any-motion interrupt mapping\n");
 		return ret;
 	}
 
@@ -404,14 +427,18 @@ static int bmg160_setup_new_data_interrupt(struct bmg160_data *data,
 					   bool status)
 {
 	struct device *dev = regmap_get_device(data->regmap);
+	unsigned int mask;
 	int ret;
 
-	/* Enable/Disable INT_MAP1 mapping */
+	mask = data->int_pin == BMG160_PIN_INT2 ?
+	       BMG160_INT_MAP_1_BIT_INT2_NEW_DATA :
+	       BMG160_INT_MAP_1_BIT_INT1_NEW_DATA;
+
+	/* Enable/Disable new-data interrupt mapping */
 	ret = regmap_update_bits(data->regmap, BMG160_REG_INT_MAP_1,
-				 BMG160_INT_MAP_1_BIT_NEW_DATA,
-				 (status ? BMG160_INT_MAP_1_BIT_NEW_DATA : 0));
+				 mask, status ? mask : 0);
 	if (ret < 0) {
-		dev_err(dev, "Error updating bits in reg_int_map1\n");
+		dev_err(dev, "Error updating new-data interrupt mapping\n");
 		return ret;
 	}
 
@@ -1061,11 +1088,54 @@ static const struct iio_buffer_setup_ops bmg160_buffer_setup_ops = {
 	.postdisable = bmg160_buffer_postdisable,
 };
 
+static int bmg160_config_int_pin(struct bmg160_data *data, int irq,
+				 bool irq_active_high, bool irq_open_drain)
+{
+	struct device *dev = regmap_get_device(data->regmap);
+	unsigned int mask, val;
+	int i, pin_irq, ret;
+
+	/*
+	 * Determine which interrupt pin is wired by reading the
+	 * interrupt-names property.  If not specified, use INT1 as default.
+	 */
+	data->int_pin = BMG160_PIN_INT1;
+	for (i = 0; i < ARRAY_SIZE(bmg160_int_pin_names); i++) {
+		pin_irq = fwnode_irq_get_byname(dev_fwnode(dev),
+						bmg160_int_pin_names[i]);
+		if (pin_irq == irq) {
+			data->int_pin = i;
+			break;
+		}
+	}
+
+	if (data->int_pin == BMG160_PIN_INT2) {
+		mask = BMG160_INT2_PIN_LVL_MSK | BMG160_INT2_PIN_OD_MSK;
+		val = BMG160_INT2_PIN_LVL(irq_active_high) |
+		      BMG160_INT2_PIN_OD(irq_open_drain);
+	} else {
+		mask = BMG160_INT1_PIN_LVL_MSK | BMG160_INT1_PIN_OD_MSK;
+		val = BMG160_INT1_PIN_LVL(irq_active_high) |
+		      BMG160_INT1_PIN_OD(irq_open_drain);
+	}
+
+	ret = regmap_update_bits(data->regmap, BMG160_REG_INT_EN_1,
+				 mask, val);
+	if (ret < 0)
+		dev_err(dev, "Error updating bits in reg_int_en_1\n");
+
+	return ret;
+}
+
 static int bmg160_trigger_probe(struct bmg160_data *data, int irq)
 {
 	struct device *dev = regmap_get_device(data->regmap);
 	struct iio_dev *indio_dev = dev_get_drvdata(dev);
 	int ret;
+
+	ret = bmg160_config_int_pin(data, irq, true, false);
+	if (ret < 0)
+		return ret;
 
 	ret = devm_request_threaded_irq(dev, irq,
 					bmg160_data_rdy_trig_poll,
