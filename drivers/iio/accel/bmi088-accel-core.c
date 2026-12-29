@@ -46,10 +46,12 @@
 
 #define BMI088_ACCEL_REG_INT1_IO_CONF			0x53
 #define BMI088_ACCEL_INT1_IO_CONF_BIT_ENABLE_OUT	BIT(3)
+#define BMI088_ACCEL_INT1_IO_CONF_BIT_OD		BIT(2)
 #define BMI088_ACCEL_INT1_IO_CONF_BIT_LVL		BIT(1)
 
 #define BMI088_ACCEL_REG_INT2_IO_CONF			0x54
 #define BMI088_ACCEL_INT2_IO_CONF_BIT_ENABLE_OUT	BIT(3)
+#define BMI088_ACCEL_INT2_IO_CONF_BIT_OD		BIT(2)
 #define BMI088_ACCEL_INT2_IO_CONF_BIT_LVL		BIT(1)
 
 #define BMI088_ACCEL_REG_ACC_CONF			0x40
@@ -537,10 +539,12 @@ static int bmi088_accel_set_new_data_irq(struct bmi088_accel_data *data,
 				  mask, status ? mask : 0);
 }
 
-static int bmi088_accel_config_irq(struct bmi088_accel_data *data, int irq)
+static int bmi088_accel_config_irq(struct bmi088_accel_data *data,
+				   int irq, bool irq_active_high,
+				   bool irq_open_drain)
 {
 	struct device *dev = regmap_get_device(data->regmap);
-	unsigned int reg, mask;
+	unsigned int reg, mask, val;
 	int i, pin_irq;
 
 	/*
@@ -560,11 +564,17 @@ static int bmi088_accel_config_irq(struct bmi088_accel_data *data, int irq)
 	reg = (data->irq_pin == BMI088_ACCEL_PIN_INT1) ?
 		BMI088_ACCEL_REG_INT1_IO_CONF : BMI088_ACCEL_REG_INT2_IO_CONF;
 
-	/* Enable the interrupt output driver, active high push-pull */
+	/* Enable the interrupt output driver with the requested polarity */
 	mask = BMI088_ACCEL_INT1_IO_CONF_BIT_ENABLE_OUT |
+	       BMI088_ACCEL_INT1_IO_CONF_BIT_OD |
 	       BMI088_ACCEL_INT1_IO_CONF_BIT_LVL;
+	val = BMI088_ACCEL_INT1_IO_CONF_BIT_ENABLE_OUT;
+	if (irq_active_high)
+		val |= BMI088_ACCEL_INT1_IO_CONF_BIT_LVL;
+	if (irq_open_drain)
+		val |= BMI088_ACCEL_INT1_IO_CONF_BIT_OD;
 
-	return regmap_update_bits(data->regmap, reg, mask, mask);
+	return regmap_update_bits(data->regmap, reg, mask, val);
 }
 
 static irqreturn_t bmi088_accel_trigger_handler(int irq, void *p)
@@ -640,15 +650,31 @@ static int bmi088_accel_trigger_probe(struct bmi088_accel_data *data,
 				      struct iio_dev *indio_dev, int irq)
 {
 	struct device *dev = regmap_get_device(data->regmap);
+	bool irq_active_high, irq_open_drain;
+	unsigned int irq_type;
 	int ret;
 
-	ret = bmi088_accel_config_irq(data, irq);
+	irq_type = irq_get_trigger_type(irq);
+	if (irq_type == IRQF_TRIGGER_FALLING) {
+		irq_active_high = false;
+	} else if (irq_type == IRQF_TRIGGER_RISING) {
+		irq_active_high = true;
+	} else {
+		dev_err(dev, "Invalid interrupt type 0x%x specified\n",
+			irq_type);
+		return -EINVAL;
+	}
+
+	irq_open_drain = device_property_read_bool(dev, "drive-open-drain");
+
+	ret = bmi088_accel_config_irq(data, irq, irq_active_high,
+				      irq_open_drain);
 	if (ret)
 		return ret;
 
 	ret = devm_request_irq(dev, irq,
 			       bmi088_accel_data_rdy_trig_poll,
-			       IRQF_TRIGGER_RISING,
+			       irq_type,
 			       "bmi088_accel_event",
 			       indio_dev);
 	if (ret)
