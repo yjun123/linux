@@ -38,7 +38,21 @@ properties:
     description:
       Should be configured with type IRQ_TYPE_EDGE_RISING or
       IRQ_TYPE_EDGE_FALLING.
-      If two interrupts are provided, expected order is INT1 and INT2.
+      The BMG160 interrupt pins are INT1 and INT2.  On the multi-die
+      BMI055 and BMI088 packages the gyroscope interrupt pins are INT3
+      and INT4.  Without interrupt-names, the first interrupt is assumed
+      to be the first pin (INT1 or INT3) and the second (if present) the
+      second pin (INT2 or INT4).
+
+  interrupt-names:
+    minItems: 1
+    maxItems: 2
+    items:
+      enum:
+        - INT1
+        - INT2
+        - INT3
+        - INT4
 
 required:
   - compatible
@@ -46,6 +60,27 @@ required:
 
 allOf:
   - $ref: /schemas/spi/spi-peripheral-props.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - bosch,bmi055_gyro
+              - bosch,bmi088_gyro
+    then:
+      properties:
+        interrupt-names:
+          items:
+            enum:
+              - INT3
+              - INT4
+    else:
+      properties:
+        interrupt-names:
+          items:
+            enum:
+              - INT1
+              - INT2
 
 unevaluatedProperties: false
 
