@@ -1185,7 +1185,7 @@ static int bmg160_trigger_probe(struct bmg160_data *data, int irq)
 	ret = devm_request_threaded_irq(dev, irq,
 					bmg160_data_rdy_trig_poll,
 					bmg160_event_handler,
-					irq_type,
+					irq_type | IRQF_NO_THREAD,
 					"bmg160_event",
 					indio_dev);
 	if (ret)
