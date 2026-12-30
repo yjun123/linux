@@ -1002,6 +1002,7 @@ static int bmg160_data_rdy_trigger_set_state(struct iio_trigger *trig,
 static const struct iio_trigger_ops bmg160_trigger_ops = {
 	.set_trigger_state = bmg160_data_rdy_trigger_set_state,
 	.reenable = bmg160_trig_reen,
+	.validate_device = iio_trigger_validate_own_device,
 };
 
 static irqreturn_t bmg160_event_handler(int irq, void *private)
