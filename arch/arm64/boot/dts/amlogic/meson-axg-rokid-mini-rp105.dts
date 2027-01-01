@@ -628,6 +628,8 @@
 	bluetooth {
 		compatible = "brcm,bcm43430a1-bt";
 		max-speed = <2000000>;
+		/* Route SCO audio over the HCI transport instead of PCM. */
+		brcm,bt-pcm-int-params = [01 02 00 01 01];
 		clocks = <&wifi32k>;
 		clock-names = "lpo";
 		shutdown-gpios = <&gpio GPIOX_21 GPIO_ACTIVE_HIGH>;
